@@ -32,8 +32,8 @@
       </div>
       <div>
         <p><span class="font-semibold">NIS:</span> {{ plant.nis|default:"-" }} ({{ plant.get_utility_provider_display }})</p>
-        <p><span class="font-semibold">Capacidad:</span> {{ plant.installed_kwp }} kWp</p>
-        <p><span class="font-semibold">Tarifa Aplicada:</span> Q{{ plant.tariff_gtq }}/kWh</p>
+        <p><span class="font-semibold">Sistema FV:</span> {% if plant.panel_count %}{{ plant.panel_count }} paneles × {{ plant.panel_wattage }}W = {% endif %}{{ plant.installed_kwp }} kWp</p>
+        <p><span class="font-semibold">Inversores:</span> {{ plant.total_inverter_kw|floatformat:1 }} kW AC · Tarifa Q{{ plant.tariff_gtq }}/kWh</p>
       </div>
     </div>
 
@@ -66,15 +66,15 @@
           <tr>
             <th class="p-2 border">Fecha</th>
             <th class="p-2 border text-right">Energía (kWh)</th>
-            <th class="p-2 border text-right">Ahorro Estimado</th>
+            <th class="p-2 border text-right">Ahorro Estimado (GTQ)</th>
           </tr>
         </thead>
         <tbody>
-          {% for row in daily_agg %}
+          {% for row in daily_rows %}
           <tr>
-            <td class="p-2 border">{{ row.reading_date|date:"d/m/Y" }}</td>
-            <td class="p-2 border text-right">{{ row.total_kwh|floatformat:2 }} kWh</td>
-            <td class="p-2 border text-right font-medium">{{ row.total_kwh|default:0 }} × Q{{ plant.tariff_gtq }}</td>
+            <td class="p-2 border">{{ row.date|date:"d/m/Y" }}</td>
+            <td class="p-2 border text-right">{{ row.kwh|floatformat:2 }} kWh</td>
+            <td class="p-2 border text-right font-semibold text-emerald-700">{{ row.gtq|gtq }}</td>
           </tr>
           {% empty %}
           <tr><td colspan="3" class="p-4 text-center text-slate-400">Sin lecturas en los últimos 30 días.</td></tr>

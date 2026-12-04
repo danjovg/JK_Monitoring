@@ -4,7 +4,8 @@ from datetime import timedelta
 from decimal import Decimal
 from functools import wraps
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q, Sum
+from django.core.management import call_command
+from django.db.models import Avg, Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -23,6 +24,33 @@ def supervisor_required(view_func):
             return redirect("operator_panel")
         return view_func(request, *args, **kwargs)
     return _wrapped
+
+
+@supervisor_required
+def sync_now(request):
+    if request.method != "POST":
+        return redirect("dashboard")
+
+    latest = DailyReading.objects.order_by("-updated_at").first()
+    if latest and (timezone.now() - latest.updated_at) < timedelta(minutes=5):
+        return redirect("/?sync=wait")
+
+    try:
+        call_command("sync_telemetry")
+        return redirect("/?sync=ok")
+    except Exception:
+        return redirect("/?sync=error")
+
+
+@login_required
+def mark_contacted(request, plant_id):
+    if request.method == "POST":
+        plant = get_object_or_404(Plant, pk=plant_id)
+        plant.last_contacted_at = timezone.now()
+        plant.last_contacted_by = request.user.username
+        plant.save(update_fields=["last_contacted_at", "last_contacted_by"])
+    next_url = request.POST.get("next") or "operator_panel"
+    return redirect(next_url)
 
 
 @login_required
@@ -68,7 +96,6 @@ def operator_panel(request):
             "updated_at": r.updated_at if r else None,
         })
 
-    # Plantas con mantenimiento vencido o próximo para que el Operador haga seguimiento por WhatsApp
     plants_all = Plant.objects.select_related("client").order_by("next_maintenance_date")
     maintenance_followup = [
         p for p in plants_all if p.maintenance_status in ("vencido", "proximo")
@@ -93,6 +120,7 @@ def operator_panel(request):
 @supervisor_required
 def dashboard(request):
     query = request.GET.get("q", "").strip()
+    manager = request.GET.get("manager", "").strip()
     today = timezone.localdate()
 
     all_devices = Device.objects.select_related("plant", "plant__client").all()
@@ -107,6 +135,8 @@ def dashboard(request):
             | Q(plant__alias__icontains=query)
             | Q(plant__client__name__icontains=query)
         )
+    if manager:
+        devices = devices.filter(plant__manager=manager)
 
     readings_map = {
         r.device_id: r for r in DailyReading.objects.filter(reading_date=today)
@@ -143,8 +173,18 @@ def dashboard(request):
             "has_fault": has_fault,
         })
 
-    plants = Plant.objects.select_related("client").all()
-    alerts_due = [p for p in plants if p.maintenance_status in ("vencido", "proximo")]
+    latest = DailyReading.objects.order_by("-updated_at").first()
+    can_sync = True
+    wait_seconds = 0
+    if latest:
+        elapsed = (timezone.now() - latest.updated_at).total_seconds()
+        if elapsed < 300:
+            can_sync = False
+            wait_seconds = int(300 - elapsed)
+
+    managers = list(
+        Plant.objects.exclude(manager="").values_list("manager", flat=True).distinct().order_by("manager")
+    )
 
     return render(
         request,
@@ -152,12 +192,17 @@ def dashboard(request):
         {
             "rows": rows,
             "query": query,
+            "manager": manager,
+            "managers": managers,
             "total_pac_kw": total_pac_kw,
             "total_kwh_today": total_kwh_today,
             "total_gtq_today": total_gtq_today,
             "total_gtq_all": total_gtq_all,
-            "alerts_count": len(alerts_due),
             "fault_count": fault_count,
+            "last_sync": latest.updated_at if latest else None,
+            "can_sync": can_sync,
+            "wait_minutes": (wait_seconds // 60) + 1 if wait_seconds else 0,
+            "sync_status": request.GET.get("sync", ""),
         },
     )
 
@@ -165,17 +210,64 @@ def dashboard(request):
 @supervisor_required
 def alerts_center(request):
     today = timezone.localdate()
+    now_local = timezone.localtime()
+
     fault_readings = DailyReading.objects.filter(
         reading_date=today
     ).filter(Q(fault_code__gt=0) | Q(warn_code__gt=0)).select_related("device", "device__plant", "device__plant__client")
 
-    plants = Plant.objects.select_related("client").order_by("next_maintenance_date")
+    readings_today_map = {
+        r.device_id: r for r in DailyReading.objects.filter(reading_date=today)
+    }
+    offline_devices = []
+    for d in Device.objects.select_related("plant", "plant__client").all():
+        r = readings_today_map.get(d.device_sn)
+        if not r or (now_local.hour >= 10 and r.eac_today <= 0):
+            offline_devices.append({"device": d, "reading": r})
+
+    # Caída histórica: promedio últimos 7 días vs 30 días previos (>20% abajo)
+    low_prod_plants = []
+    last_7_start = today - timedelta(days=6)
+    prev_30_start = today - timedelta(days=36)
+    prev_30_end = today - timedelta(days=7)
+
+    plants = Plant.objects.select_related("client").prefetch_related("devices").order_by("next_maintenance_date")
+    for p in plants:
+        sns = [d.device_sn for d in p.devices.all()]
+        if not sns:
+            continue
+        avg_7 = (
+            DailyReading.objects.filter(device_id__in=sns, reading_date__gte=last_7_start)
+            .values("reading_date")
+            .annotate(day_kwh=Sum("eac_today"))
+            .aggregate(avg=Avg("day_kwh"))["avg"]
+        )
+        avg_30 = (
+            DailyReading.objects.filter(device_id__in=sns, reading_date__range=(prev_30_start, prev_30_end))
+            .values("reading_date")
+            .annotate(day_kwh=Sum("eac_today"))
+            .aggregate(avg=Avg("day_kwh"))["avg"]
+        )
+        if avg_7 is not None and avg_30 and avg_30 > 0 and avg_7 < (avg_30 * Decimal("0.80")):
+            drop_pct = ((avg_30 - avg_7) / avg_30) * Decimal("100")
+            low_prod_plants.append({
+                "plant": p,
+                "avg_7": avg_7,
+                "avg_30": avg_30,
+                "drop_pct": drop_pct,
+            })
+
     due_plants = [p for p in plants if p.maintenance_status in ("vencido", "proximo")]
 
     return render(
         request,
         "alerts.html",
-        {"fault_readings": fault_readings, "due_plants": due_plants},
+        {
+            "fault_readings": fault_readings,
+            "offline_devices": offline_devices,
+            "low_prod_plants": low_prod_plants,
+            "due_plants": due_plants,
+        },
     )
 
 
@@ -286,7 +378,7 @@ def plant_export_csv(request, plant_id):
     filename = f"historial_{plant.nis or plant.name}.csv"
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    response.write("\ufeff")  # BOM para que Excel abra acentos correctamente
+    response.write("\ufeff")
 
     writer = csv.writer(response)
     writer.writerow(["Fecha", "NIS", "Planta", "Energia (kWh)", "Tarifa (Q/kWh)", "Ahorro (GTQ)"])
@@ -322,7 +414,17 @@ def plant_report_pdf(request, plant_id):
         .annotate(total_kwh=Sum("eac_today"))
         .order_by("-reading_date")
     )
-    month_kwh = sum((row["total_kwh"] or Decimal("0") for row in daily_agg), Decimal("0"))
+    daily_rows = []
+    month_kwh = Decimal("0")
+    for row in daily_agg:
+        kwh = row["total_kwh"] or Decimal("0")
+        month_kwh += kwh
+        daily_rows.append({
+            "date": row["reading_date"],
+            "kwh": kwh,
+            "gtq": kwh * plant.tariff_gtq,
+        })
+
     month_gtq = month_kwh * plant.tariff_gtq
     roi_percent = (
         (total_gtq_all / plant.investment_gtq) * Decimal("100")
@@ -342,18 +444,45 @@ def plant_report_pdf(request, plant_id):
             "total_gtq_all": total_gtq_all,
             "co2_kg": co2_kg,
             "roi_percent": roi_percent,
-            "daily_agg": daily_agg,
+            "daily_rows": daily_rows,
         },
     )
 
 
 @supervisor_required
 def clients_list(request):
-    clients = Client.objects.annotate(
+    manager = request.GET.get("manager", "").strip()
+    stage = request.GET.get("stage", "").strip()
+
+    clients = Client.objects.all()
+    if manager:
+        clients = clients.filter(plants__manager=manager)
+    if stage:
+        clients = clients.filter(plants__stage=stage)
+
+    clients = clients.annotate(
         plant_count=Count("plants", distinct=True),
         total_kwp=Sum("plants__installed_kwp"),
-    ).prefetch_related("plants")
-    return render(request, "clients.html", {"clients": clients})
+    ).prefetch_related("plants").distinct()
+
+    managers = list(
+        Plant.objects.exclude(manager="").values_list("manager", flat=True).distinct().order_by("manager")
+    )
+    stages = list(
+        Plant.objects.exclude(stage="").values_list("stage", flat=True).distinct().order_by("stage")
+    )
+
+    return render(
+        request,
+        "clients.html",
+        {
+            "clients": clients,
+            "manager": manager,
+            "stage": stage,
+            "managers": managers,
+            "stages": stages,
+        },
+    )
 
 
 @supervisor_required

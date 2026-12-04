@@ -5,7 +5,7 @@ from .models import Client, DailyReading, Device, MaintenanceLog, Plant
 class PlantInline(admin.TabularInline):
     model = Plant
     extra = 0
-    fields = ("nis", "name", "alias", "utility_provider", "installed_kwp", "tariff_gtq", "next_maintenance_date")
+    fields = ("nis", "name", "alias", "panel_count", "panel_wattage", "installed_kwp", "tariff_gtq", "next_maintenance_date")
 
 
 @admin.register(Client)
@@ -25,15 +25,16 @@ class PlantAdmin(admin.ModelAdmin):
         "code",
         "nis",
         "alias_or_name",
+        "client",
         "manager",
         "stage",
-        "client",
-        "utility_provider",
+        "panel_count",
+        "panel_wattage",
         "installed_kwp",
         "tariff_gtq",
-        "investment_gtq",
         "next_maintenance_date",
     )
+    list_editable = ("panel_count", "panel_wattage")
     list_filter = ("stage", "manager", "bidirectional_status", "utility_provider", "city")
     search_fields = ("code", "quote_number", "nis", "name", "alias", "client__name", "manager", "address")
 

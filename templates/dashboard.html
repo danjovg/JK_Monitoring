@@ -2,6 +2,27 @@
 {% load format_gtq %}
 {% block title %}Panel de Monitoreo | JK Energy{% endblock %}
 {% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+  <div class="text-xs text-slate-500">
+    Última lectura: <strong>{{ last_sync|date:"d/m/Y H:i"|default:"Sin lecturas" }}</strong>
+    {% if sync_status == 'ok' %}<span class="ml-2 text-green-700 font-semibold">· Telemetría actualizada</span>{% endif %}
+    {% if sync_status == 'wait' %}<span class="ml-2 text-amber-700 font-semibold">· Espera 5 min entre consultas a Growatt</span>{% endif %}
+    {% if sync_status == 'error' %}<span class="ml-2 text-red-600 font-semibold">· Error consultando Growatt</span>{% endif %}
+  </div>
+  <form method="POST" action="{% url 'sync_now' %}">
+    {% csrf_token %}
+    {% if can_sync %}
+      <button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white">
+        Actualizar Telemetría Ahora
+      </button>
+    {% else %}
+      <button type="button" disabled class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-200 text-slate-500 cursor-not-allowed">
+        Disponible en ~{{ wait_minutes }} min
+      </button>
+    {% endif %}
+  </form>
+</div>
+
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
   <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-green-600">
     <p class="text-xs uppercase text-slate-500 font-semibold">Potencia Actual</p>
@@ -22,18 +43,24 @@
 </div>
 
 <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-  <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <div class="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
     <div class="flex items-center gap-3">
       <h2 class="font-semibold text-slate-800">Monitoreo y Ahorro por Equipo</h2>
       {% if fault_count > 0 %}
         <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">{{ fault_count }} con falla</span>
       {% endif %}
     </div>
-    <form method="GET" class="flex gap-2">
+    <form method="GET" class="flex flex-wrap gap-2">
+      <select name="manager" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg">
+        <option value="">Todos los encargados</option>
+        {% for m in managers %}
+          <option value="{{ m }}" {% if manager == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
       <input type="text" name="q" value="{{ query }}" placeholder="Buscar cliente, NIS, planta o serie..."
              class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-600" />
-      <button type="submit" class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Buscar</button>
-      {% if query %}
+      <button type="submit" class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Filtrar</button>
+      {% if query or manager %}
       <a href="{% url 'dashboard' %}" class="px-3 py-1.5 text-sm bg-slate-100 text-slate-600 rounded-lg">Limpiar</a>
       {% endif %}
     </form>
@@ -43,7 +70,7 @@
       <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
         <tr>
           <th class="px-4 py-3">Cliente / Planta</th>
-          <th class="px-4 py-3">Equipo / Etiqueta</th>
+          <th class="px-4 py-3">Equipo / Capacidad</th>
           <th class="px-4 py-3 text-right">Potencia</th>
           <th class="px-4 py-3 text-right">Hoy (kWh)</th>
           <th class="px-4 py-3 text-right">Ahorro Hoy</th>
@@ -58,7 +85,10 @@
               <a href="{% url 'plant_detail' row.device.plant.id %}" class="font-medium text-blue-700 hover:underline">
                 {{ row.device.plant.alias|default:row.device.plant.name }}
               </a>
-              <p class="text-xs text-slate-500">{{ row.device.plant.client.name }} · NIS: {{ row.device.plant.nis|default:"-" }}</p>
+              <p class="text-xs text-slate-500">
+                {{ row.device.plant.client.name }} · NIS: {{ row.device.plant.nis|default:"-" }}
+                {% if row.device.plant.panel_count %}· {{ row.device.plant.panel_count }}×{{ row.device.plant.panel_wattage }}W{% endif %}
+              </p>
             {% else %}
               <span class="text-slate-400">Sin asignar</span>
             {% endif %}
@@ -66,6 +96,7 @@
           <td class="px-4 py-3">
             <p class="font-mono text-xs font-medium text-slate-800">
               {{ row.device.device_sn }}
+              {% if row.device.nominal_kw > 0 %}<span class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-sans">{{ row.device.nominal_kw|floatformat:0 }} kW</span>{% endif %}
               {% if row.has_fault %}<span class="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px]">FALLA</span>{% endif %}
             </p>
             <p class="text-xs text-slate-500">{{ row.device.label|default:row.device.device_type|upper }}</p>

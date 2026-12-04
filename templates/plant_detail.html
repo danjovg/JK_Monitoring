@@ -4,9 +4,13 @@
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
   <div>
-    <p class="text-xs uppercase font-semibold text-blue-700">{{ plant.client.name }} · NIS: {{ plant.nis|default:"Pendiente" }}</p>
+    <p class="text-xs uppercase font-semibold text-blue-700">{{ plant.client.name }} · NIS: {{ plant.nis|default:"Pendiente" }} {% if plant.manager %}· Encargado: {{ plant.manager }}{% endif %}</p>
     <h1 class="text-2xl font-bold text-slate-900">{{ plant.alias|default:plant.name }}</h1>
-    <p class="text-sm text-slate-500">{{ plant.address|default:plant.city }} · {{ plant.installed_kwp }} kWp · Tarifa Q{{ plant.tariff_gtq }}/kWh</p>
+    <p class="text-sm text-slate-500">
+      {{ plant.address|default:plant.city }} ·
+      {% if plant.panel_count %}{{ plant.panel_count }} paneles × {{ plant.panel_wattage }}W ({% endif %}{{ plant.installed_kwp }} kWp{% if plant.panel_count %}){% endif %}
+      · Inversores: {{ plant.total_inverter_kw|floatformat:1 }} kW AC · Tarifa Q{{ plant.tariff_gtq }}/kWh
+    </p>
   </div>
   <div class="flex flex-wrap gap-2">
     <a href="{% url 'plant_export_csv' plant.id %}" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 font-medium">Exportar CSV</a>
@@ -78,6 +82,7 @@
       <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
         <tr>
           <th class="px-4 py-3">Etiqueta / Serie</th>
+          <th class="px-4 py-3 text-right">Capacidad</th>
           <th class="px-4 py-3 text-right">Potencia</th>
           <th class="px-4 py-3 text-right">Hoy (kWh)</th>
           <th class="px-4 py-3 text-right">Ahorro Hoy</th>
@@ -93,6 +98,7 @@
             <p class="font-medium text-slate-900">{{ row.device.label|default:"Sin etiqueta" }}</p>
             <p class="font-mono text-xs text-slate-500">{{ row.device.device_sn }} · {{ row.device.datalog_sn }}</p>
           </td>
+          <td class="px-4 py-3 text-right font-medium text-slate-700">{{ row.device.nominal_kw|floatformat:1 }} kW</td>
           <td class="px-4 py-3 text-right font-medium">{{ row.pac_kw|floatformat:2 }} kW</td>
           <td class="px-4 py-3 text-right">{{ row.kwh_today|floatformat:1 }} kWh</td>
           <td class="px-4 py-3 text-right font-semibold text-emerald-700">{{ row.gtq_today|gtq }}</td>
@@ -142,12 +148,7 @@
     type: 'bar',
     data: {
       labels: dates,
-      datasets: [{
-        label: 'Generación (kWh)',
-        data: kwhData,
-        backgroundColor: '#16a34a',
-        borderRadius: 6
-      }]
+      datasets: [{ label: 'Generación (kWh)', data: kwhData, backgroundColor: '#16a34a', borderRadius: 6 }]
     },
     options: {
       plugins: {
@@ -164,12 +165,7 @@
     type: 'bar',
     data: {
       labels: invLabels,
-      datasets: [{
-        label: 'kWh Hoy',
-        data: invKwh,
-        backgroundColor: '#2563eb',
-        borderRadius: 6
-      }]
+      datasets: [{ label: 'kWh Hoy', data: invKwh, backgroundColor: '#2563eb', borderRadius: 6 }]
     }
   });
 </script>

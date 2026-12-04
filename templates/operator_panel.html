@@ -55,7 +55,10 @@
         <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
           <div>
             <p class="font-semibold text-slate-900">{{ p.alias|default:p.name }} <span class="font-normal text-slate-500">({{ p.client.name }})</span></p>
-            <p class="text-xs text-slate-500">Próximo: {{ p.next_maintenance_date|date:"d/m/Y" }} · Tel: {{ p.client.phone|default:"Sin número" }}</p>
+            <p class="text-xs text-slate-500">
+              Próximo: {{ p.next_maintenance_date|date:"d/m/Y" }} · Tel: {{ p.client.phone|default:"Sin número" }}
+              {% if p.last_contacted_at %}· <span class="text-green-700 font-semibold">Contactado {{ p.last_contacted_at|date:"d/m H:i" }} ({{ p.last_contacted_by }})</span>{% endif %}
+            </p>
           </div>
           <div class="flex flex-wrap gap-2">
             {% if p.has_coords %}
@@ -65,6 +68,10 @@
             {% if p.whatsapp_url %}
               <a href="{{ p.whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-semibold">WhatsApp Cliente</a>
             {% endif %}
+            <form method="POST" action="{% url 'mark_contacted' p.id %}">
+              {% csrf_token %}
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold">Marcar Contactado</button>
+            </form>
           </div>
         </div>
         {% endfor %}
@@ -103,7 +110,7 @@
               </td>
               <td class="px-5 py-3">
                 <p class="font-semibold text-slate-800">{{ row.device.label|default:"Sin etiqueta" }}</p>
-                <p class="font-mono text-xs text-slate-500">{{ row.device.device_sn }}</p>
+                <p class="font-mono text-xs text-slate-500">{{ row.device.device_sn }} {% if row.device.nominal_kw > 0 %}· {{ row.device.nominal_kw|floatformat:0 }} kW{% endif %}</p>
               </td>
               <td class="px-5 py-3">
                 {% if row.state == 'on' %}

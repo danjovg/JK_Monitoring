@@ -1,9 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Clientes y Proyectos | JK Energy{% endblock %}
 {% block content %}
-<div class="flex items-center justify-between">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
   <h1 class="text-xl font-bold text-slate-800">Clientes y Proyectos</h1>
-  <a href="/admin/monitoring/client/add/" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">+ Nuevo Cliente</a>
+  <div class="flex flex-wrap items-center gap-2">
+    <form method="GET" class="flex flex-wrap gap-2">
+      <select name="manager" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
+        <option value="">Todos los encargados</option>
+        {% for m in managers %}<option value="{{ m }}" {% if manager == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select>
+      <select name="stage" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white">
+        <option value="">Todas las etapas</option>
+        {% for s in stages %}<option value="{{ s }}" {% if stage == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">Filtrar</button>
+      {% if manager or stage %}<a href="{% url 'clients' %}" class="px-3 py-1.5 text-sm bg-slate-200 text-slate-700 rounded-lg">Limpiar</a>{% endif %}
+    </form>
+    <a href="/admin/monitoring/client/add/" class="px-4 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">+ Nuevo Cliente</a>
+  </div>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -23,10 +37,11 @@
       {% for p in c.plants.all %}
       <div class="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
         <div>
-          <a href="{% url 'plant_detail' p.id %}" class="font-medium text-blue-700 hover:underline">
-            {{ p.alias|default:p.name }}
-          </a>
-          <p class="text-xs text-slate-500">NIS: {{ p.nis|default:"-" }} · {{ p.city }} · {{ p.installed_kwp }} kWp</p>
+          <a href="{% url 'plant_detail' p.id %}" class="font-medium text-blue-700 hover:underline">{{ p.alias|default:p.name }}</a>
+          <p class="text-xs text-slate-500">
+            NIS: {{ p.nis|default:"-" }} · {{ p.city }} ·
+            {% if p.panel_count %}{{ p.panel_count }}×{{ p.panel_wattage }}W ({% endif %}{{ p.installed_kwp }} kWp{% if p.panel_count %}){% endif %}
+          </p>
         </div>
         <div class="flex items-center gap-1.5">
           {% if p.has_coords %}
@@ -48,9 +63,7 @@
     </div>
   </div>
   {% empty %}
-  <div class="col-span-2 bg-white p-8 rounded-xl text-center text-slate-400">
-    Aún no has creado clientes. Haz clic en <strong>+ Nuevo Cliente</strong> para agregar el primero.
-  </div>
+  <div class="col-span-2 bg-white p-8 rounded-xl text-center text-slate-400">No se encontraron clientes con ese filtro.</div>
   {% endfor %}
 </div>
 {% endblock %}

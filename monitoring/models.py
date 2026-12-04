@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from decimal import Decimal
 from urllib.parse import quote
 from django.db import models
 from django.utils import timezone
@@ -52,6 +53,13 @@ class Plant(models.Model):
     name = models.CharField("Nombre de Planta", max_length=120, help_text="Ej. Siglo_21")
     alias = models.CharField("Alias / Proyecto", max_length=150, blank=True, default="", help_text="Ej. Hospital Siglo 21")
     plant_type = models.CharField("Tipo de Planta", max_length=20, choices=PLANT_TYPES, default="ci")
+
+    panel_count = models.PositiveIntegerField("Cantidad de Paneles", default=0)
+    panel_wattage = models.PositiveIntegerField(
+        "Potencia por Panel (W)",
+        default=635,
+        help_text="Ej. 635W (editable si se instalan paneles de otra capacidad)",
+    )
     installed_kwp = models.DecimalField("Potencia Paneles (kWp)", max_digits=10, decimal_places=2, default=0)
     installation_date = models.DateField("Fecha de Instalación", null=True, blank=True)
     warranty_end_date = models.DateField("Fin de Garantía", null=True, blank=True)
@@ -68,6 +76,8 @@ class Plant(models.Model):
     maintenance_interval_days = models.PositiveIntegerField("Frecuencia Mantenimiento (días)", default=180)
     last_maintenance_date = models.DateField("Último Mantenimiento", null=True, blank=True)
     next_maintenance_date = models.DateField("Próximo Mantenimiento", null=True, blank=True)
+    last_contacted_at = models.DateTimeField("Último Contacto WhatsApp", null=True, blank=True)
+    last_contacted_by = models.CharField("Contactado por", max_length=80, blank=True, default="")
 
     class Meta:
         ordering = ["client__name", "name"]
@@ -75,10 +85,16 @@ class Plant(models.Model):
         verbose_name_plural = "Plantas / Proyectos"
 
     def save(self, *args, **kwargs):
+        if self.panel_count and self.panel_wattage:
+            self.installed_kwp = (Decimal(self.panel_count) * Decimal(self.panel_wattage)) / Decimal("1000")
         base_date = self.last_maintenance_date or self.installation_date
         if base_date and not self.next_maintenance_date:
             self.next_maintenance_date = base_date + timedelta(days=self.maintenance_interval_days)
         super().save(*args, **kwargs)
+
+    @property
+    def total_inverter_kw(self):
+        return sum((d.nominal_kw for d in self.devices.all()), Decimal("0"))
 
     @property
     def days_until_maintenance(self):
@@ -186,7 +202,7 @@ class Device(models.Model):
     datalog_sn = models.CharField("Datalogger", max_length=64)
     device_type = models.CharField("Tipo", max_length=32)
     label = models.CharField("Etiqueta Física", max_length=80, blank=True, default="", help_text="Ej. Inversor 1 - Tablero Norte")
-    nominal_kw = models.DecimalField("Capacidad AC (kW)", max_digits=8, decimal_places=2, default=0)
+    nominal_kw = models.DecimalField("Capacidad Inversor (kW)", max_digits=8, decimal_places=2, default=0)
     plant = models.ForeignKey(
         Plant,
         on_delete=models.SET_NULL,

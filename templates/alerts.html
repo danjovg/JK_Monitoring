@@ -1,29 +1,64 @@
 {% extends "base.html" %}
 {% block title %}Centro de Alertas | JK Energy{% endblock %}
 {% block content %}
-<h1 class="text-xl font-bold text-slate-800">Centro de Alertas y Seguimiento</h1>
+<h1 class="text-xl font-bold text-slate-800">Centro de Alertas y Supervisión Activa</h1>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <div class="bg-white rounded-xl shadow-sm overflow-hidden">
     <div class="px-5 py-4 border-b border-slate-200 bg-red-50">
-      <h2 class="font-semibold text-red-900">Fallas Eléctricas / Alertas Hoy ({{ fault_readings|length }})</h2>
+      <h2 class="font-semibold text-red-900">Fallas Eléctricas Hoy ({{ fault_readings|length }})</h2>
     </div>
     <div class="divide-y divide-slate-100">
       {% for r in fault_readings %}
       <div class="p-4 flex items-center justify-between text-sm">
         <div>
           <p class="font-semibold text-slate-900">{{ r.device.label|default:r.device.device_sn }}</p>
-          <p class="text-xs text-slate-500">
-            {% if r.device.plant %}{{ r.device.plant.alias|default:r.device.plant.name }} · {% endif %}
-            Falla: {{ r.fault_code }} | Alerta: {{ r.warn_code }} | Temp: {{ r.temp_c }}°C
-          </p>
+          <p class="text-xs text-slate-500">{% if r.device.plant %}{{ r.device.plant.alias|default:r.device.plant.name }} · {% endif %}Falla: {{ r.fault_code }} | Alerta: {{ r.warn_code }} | Temp: {{ r.temp_c }}°C</p>
         </div>
-        {% if r.device.plant %}
-          <a href="{% url 'plant_detail' r.device.plant.id %}" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium">Ver Planta</a>
-        {% endif %}
+        {% if r.device.plant %}<a href="{% url 'plant_detail' r.device.plant.id %}" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium">Ver Planta</a>{% endif %}
       </div>
       {% empty %}
       <p class="p-6 text-center text-sm text-slate-400">Sin fallas eléctricas reportadas hoy.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 bg-slate-100">
+      <h2 class="font-semibold text-slate-800">Equipos Sin Reporte / 0 kWh Hoy ({{ offline_devices|length }})</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for item in offline_devices %}
+      <div class="p-4 flex items-center justify-between text-sm">
+        <div>
+          <p class="font-semibold text-slate-900">{{ item.device.label|default:item.device.device_sn }}</p>
+          <p class="text-xs text-slate-500">
+            {% if item.device.plant %}{{ item.device.plant.alias|default:item.device.plant.name }}{% else %}Sin planta{% endif %} · {{ item.device.device_sn }}
+          </p>
+        </div>
+        {% if item.device.plant %}<a href="{% url 'plant_detail' item.device.plant.id %}" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium">Revisar</a>{% endif %}
+      </div>
+      {% empty %}
+      <p class="p-6 text-center text-sm text-slate-400">Todos los equipos están reportando producción hoy.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 bg-orange-50">
+      <h2 class="font-semibold text-orange-900">Caída Histórica de Producción &gt;20% ({{ low_prod_plants|length }})</h2>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for item in low_prod_plants %}
+      <div class="p-4 flex items-center justify-between text-sm">
+        <div>
+          <a href="{% url 'plant_detail' item.plant.id %}" class="font-semibold text-blue-700 hover:underline">{{ item.plant.alias|default:item.plant.name }}</a>
+          <p class="text-xs text-slate-500">Últimos 7d: {{ item.avg_7|floatformat:1 }} kWh/día vs 30d previos: {{ item.avg_30|floatformat:1 }} kWh/día (-{{ item.drop_pct|floatformat:0 }}%)</p>
+        </div>
+        {% if item.plant.whatsapp_url %}<a href="{{ item.plant.whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs font-semibold">Ofrecer Limpieza</a>{% endif %}
+      </div>
+      {% empty %}
+      <p class="p-6 text-center text-sm text-slate-400">Sin caídas históricas detectadas (requiere historial de días acumulados).</p>
       {% endfor %}
     </div>
   </div>
@@ -37,7 +72,10 @@
       <div class="p-4 flex items-center justify-between gap-3 text-sm">
         <div>
           <a href="{% url 'plant_detail' p.id %}" class="font-semibold text-blue-700 hover:underline">{{ p.alias|default:p.name }}</a>
-          <p class="text-xs text-slate-500">{{ p.client.name }} · Próx: {{ p.next_maintenance_date|date:"d/m/Y" }}</p>
+          <p class="text-xs text-slate-500">
+            {{ p.client.name }} · Próx: {{ p.next_maintenance_date|date:"d/m/Y" }}
+            {% if p.last_contacted_at %}· <span class="text-green-700">Contactado {{ p.last_contacted_at|date:"d/m" }}</span>{% endif %}
+          </p>
         </div>
         {% if p.whatsapp_url %}
           <a href="{{ p.whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-semibold">WhatsApp</a>
