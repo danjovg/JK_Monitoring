@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Mantenimientos | JK Energy{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 bg-white rounded-xl shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200">
+      <h2 class="font-semibold text-slate-800">Agenda de Mantenimientos (Por Vencimiento)</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
+          <tr>
+            <th class="px-5 py-3">Planta / Cliente</th>
+            <th class="px-5 py-3">Teléfono</th>
+            <th class="px-5 py-3">Último</th>
+            <th class="px-5 py-3">Próximo</th>
+            <th class="px-5 py-3">Estado</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for p in plants %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-5 py-3">
+              <p class="font-medium text-slate-900">{{ p.alias|default:p.name }}</p>
+              <p class="text-xs text-slate-500">{{ p.client.name }}</p>
+            </td>
+            <td class="px-5 py-3 text-slate-600">{{ p.client.phone|default:"-" }}</td>
+            <td class="px-5 py-3 text-slate-500">{{ p.last_maintenance_date|date:"d/m/Y"|default:"-" }}</td>
+            <td class="px-5 py-3 font-medium text-slate-800">{{ p.next_maintenance_date|date:"d/m/Y"|default:"-" }}</td>
+            <td class="px-5 py-3">
+              {% if p.maintenance_status == 'vencido' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Vencido (Llamar)</span>
+              {% elif p.maintenance_status == 'proximo' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">Próximo ({{ p.days_until_maintenance }}d)</span>
+              {% elif p.maintenance_status == 'al_dia' %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Al día</span>
+              {% else %}
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Sin fecha</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-5 py-6 text-center text-slate-400">Agrega plantas primero desde Admin.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm p-5 h-fit">
+    <h2 class="font-semibold text-slate-800 mb-4">Registrar Mantenimiento Realizado</h2>
+    <form method="POST" class="space-y-3 text-sm">
+      {% csrf_token %}
+      <div>
+        <label class="block text-slate-600 mb-1">Planta</label>
+        <select name="plant_id" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          {% for p in plants %}
+          <option value="{{ p.id }}">{{ p.alias|default:p.name }} ({{ p.client.name }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-slate-600 mb-1">Fecha</label>
+        <input type="date" name="service_date" value="{{ today|date:'Y-m-d' }}" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div>
+        <label class="block text-slate-600 mb-1">Tipo</label>
+        <select name="service_type" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          <option value="preventive">Preventivo / Limpieza</option>
+          <option value="corrective">Correctivo / Baja Producción</option>
+          <option value="inspection">Inspección General</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-slate-600 mb-1">Técnico</label>
+        <input type="text" name="technician" placeholder="Nombre del técnico" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div>
+        <label class="block text-slate-600 mb-1">Observaciones</label>
+        <textarea name="notes" rows="3" placeholder="Limpieza de paneles, revisión de protecciones..." class="w-full px-3 py-2 border border-slate-300 rounded-lg"></textarea>
+      </div>
+      <button type="submit" class="w-full py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg">
+        Guardar y Recalcular Próxima Fecha
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

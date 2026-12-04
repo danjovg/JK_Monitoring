@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Clientes y Proyectos | JK Energy{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between">
+  <h1 class="text-xl font-bold text-slate-800">Clientes y Proyectos</h1>
+  <a href="/admin/monitoring/client/add/" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">+ Nuevo Cliente</a>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+  {% for c in clients %}
+  <div class="bg-white rounded-xl shadow-sm p-5 border border-slate-200 space-y-3">
+    <div class="flex items-start justify-between">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">{{ c.name }}</h2>
+        <p class="text-sm text-slate-500">{{ c.phone|default:"Sin teléfono" }} {% if c.email %}· {{ c.email }}{% endif %}</p>
+      </div>
+      <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">
+        {{ c.plant_count }} proyecto(s) · {{ c.total_kwp|default:0|floatformat:2 }} kWp
+      </span>
+    </div>
+    <div class="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+      {% for p in c.plants.all %}
+      <div class="py-2 flex items-center justify-between text-sm">
+        <div>
+          <p class="font-medium text-slate-800">{{ p.alias|default:p.name }}</p>
+          <p class="text-xs text-slate-500">{{ p.city }} · {{ p.installed_kwp }} kWp · Q {{ p.tariff_gtq }}/kWh</p>
+        </div>
+        <span class="text-xs px-2 py-0.5 rounded-full font-medium
+          {% if p.maintenance_status == 'vencido' %}bg-red-100 text-red-700
+          {% elif p.maintenance_status == 'proximo' %}bg-amber-100 text-amber-700
+          {% elif p.maintenance_status == 'al_dia' %}bg-green-100 text-green-700
+          {% else %}bg-slate-100 text-slate-500{% endif %}">
+          {% if p.next_maintenance_date %}Próx: {{ p.next_maintenance_date|date:"d/m/Y" }}{% else %}Sin fecha{% endif %}
+        </span>
+      </div>
+      {% empty %}
+      <p class="py-2 text-xs text-slate-400">Sin plantas asignadas todavía.</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="col-span-2 bg-white p-8 rounded-xl text-center text-slate-400">
+    Aún no has creado clientes. Haz clic en <strong>+ Nuevo Cliente</strong> para agregar el primero.
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
