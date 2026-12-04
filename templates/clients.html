@@ -22,8 +22,10 @@
       {% for p in c.plants.all %}
       <div class="py-2 flex items-center justify-between text-sm">
         <div>
-          <p class="font-medium text-slate-800">{{ p.alias|default:p.name }}</p>
-          <p class="text-xs text-slate-500">{{ p.city }} · {{ p.installed_kwp }} kWp · Q {{ p.tariff_gtq }}/kWh</p>
+          <a href="{% url 'plant_detail' p.id %}" class="font-medium text-blue-700 hover:underline">
+            {{ p.alias|default:p.name }}
+          </a>
+          <p class="text-xs text-slate-500">NIS: {{ p.nis|default:"-" }} · {{ p.city }} · {{ p.installed_kwp }} kWp · Q{{ p.tariff_gtq }}/kWh</p>
         </div>
         <span class="text-xs px-2 py-0.5 rounded-full font-medium
           {% if p.maintenance_status == 'vencido' %}bg-red-100 text-red-700

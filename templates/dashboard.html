@@ -1,30 +1,36 @@
 {% extends "base.html" %}
+{% load format_gtq %}
 {% block title %}Panel de Monitoreo | JK Energy{% endblock %}
 {% block content %}
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
   <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-green-600">
-    <p class="text-xs uppercase text-slate-500 font-semibold">Clientes / Plantas</p>
-    <p class="text-2xl font-bold mt-1">{{ total_clients }} / {{ total_plants }}</p>
+    <p class="text-xs uppercase text-slate-500 font-semibold">Potencia Actual</p>
+    <p class="text-2xl font-bold mt-1">{{ total_pac_kw|floatformat:2 }} kW</p>
   </div>
   <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-blue-600">
-    <p class="text-xs uppercase text-slate-500 font-semibold">Total Equipos</p>
-    <p class="text-2xl font-bold mt-1">{{ total_devices }}</p>
+    <p class="text-xs uppercase text-slate-500 font-semibold">Generación Hoy</p>
+    <p class="text-2xl font-bold mt-1">{{ total_kwh_today|floatformat:2 }} kWh</p>
+  </div>
+  <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Ahorro Hoy (GTQ)</p>
+    <p class="text-2xl font-bold text-emerald-700 mt-1">{{ total_gtq_today|gtq }}</p>
   </div>
   <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-cyan-500">
-    <p class="text-xs uppercase text-slate-500 font-semibold">Potencia Instalada</p>
-    <p class="text-2xl font-bold mt-1">{{ total_kwp|floatformat:2 }} kWp</p>
+    <p class="text-xs uppercase text-slate-500 font-semibold">Ahorro Acumulado</p>
+    <p class="text-2xl font-bold text-blue-700 mt-1">{{ total_gtq_all|gtq }}</p>
   </div>
-  <a href="{% url 'maintenances' %}" class="bg-white p-5 rounded-xl shadow-sm border-l-4 {% if alerts_count > 0 %}border-red-500{% else %}border-emerald-500{% endif %} hover:bg-slate-50 transition">
-    <p class="text-xs uppercase text-slate-500 font-semibold">Alertas Mantenimiento</p>
-    <p class="text-2xl font-bold mt-1 {% if alerts_count > 0 %}text-red-600{% else %}text-emerald-600{% endif %}">{{ alerts_count }}</p>
-  </a>
 </div>
 
 <div class="bg-white rounded-xl shadow-sm overflow-hidden">
   <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <h2 class="font-semibold text-slate-800">Equipos Registrados</h2>
+    <div class="flex items-center gap-3">
+      <h2 class="font-semibold text-slate-800">Monitoreo y Ahorro por Equipo</h2>
+      {% if fault_count > 0 %}
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">{{ fault_count }} con falla</span>
+      {% endif %}
+    </div>
     <form method="GET" class="flex gap-2">
-      <input type="text" name="q" value="{{ query }}" placeholder="Buscar cliente, planta o serie..."
+      <input type="text" name="q" value="{{ query }}" placeholder="Buscar cliente, NIS, planta o serie..."
              class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-600" />
       <button type="submit" class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Buscar</button>
       {% if query %}
@@ -36,31 +42,38 @@
     <table class="w-full text-left text-sm">
       <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
         <tr>
-          <th class="px-5 py-3">Cliente</th>
-          <th class="px-5 py-3">Planta / Proyecto</th>
-          <th class="px-5 py-3">Tarifa</th>
-          <th class="px-5 py-3">Serie Inversor</th>
-          <th class="px-5 py-3">Tipo</th>
+          <th class="px-4 py-3">Cliente / Planta</th>
+          <th class="px-4 py-3">Equipo / Etiqueta</th>
+          <th class="px-4 py-3 text-right">Potencia</th>
+          <th class="px-4 py-3 text-right">Hoy (kWh)</th>
+          <th class="px-4 py-3 text-right">Ahorro Hoy</th>
+          <th class="px-4 py-3 text-right">Ahorro Total</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
-        {% for d in devices %}
+        {% for row in rows %}
         <tr class="hover:bg-slate-50">
-          <td class="px-5 py-3 font-medium text-slate-900">
-            {% if d.plant %}{{ d.plant.client.name }}{% else %}<span class="text-slate-400">Sin asignar</span>{% endif %}
+          <td class="px-4 py-3">
+            {% if row.device.plant %}
+              <a href="{% url 'plant_detail' row.device.plant.id %}" class="font-medium text-blue-700 hover:underline">
+                {{ row.device.plant.alias|default:row.device.plant.name }}
+              </a>
+              <p class="text-xs text-slate-500">{{ row.device.plant.client.name }} · NIS: {{ row.device.plant.nis|default:"-" }}</p>
+            {% else %}
+              <span class="text-slate-400">Sin asignar</span>
+            {% endif %}
           </td>
-          <td class="px-5 py-3 text-slate-700">
-            {% if d.plant %}{{ d.plant.alias|default:d.plant.name }} <span class="text-xs text-slate-400">({{ d.plant.city }})</span>{% else %}-{% endif %}
+          <td class="px-4 py-3">
+            <p class="font-mono text-xs font-medium text-slate-800">
+              {{ row.device.device_sn }}
+              {% if row.has_fault %}<span class="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px]">FALLA</span>{% endif %}
+            </p>
+            <p class="text-xs text-slate-500">{{ row.device.label|default:row.device.device_type|upper }}</p>
           </td>
-          <td class="px-5 py-3 text-slate-600">
-            {% if d.plant %}Q {{ d.plant.tariff_gtq }}/kWh{% else %}-{% endif %}
-          </td>
-          <td class="px-5 py-3 font-mono text-xs text-slate-600">{{ d.device_sn }}</td>
-          <td class="px-5 py-3">
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if d.device_type == 'min' %}bg-green-100 text-green-700{% else %}bg-blue-100 text-blue-700{% endif %}">
-              {{ d.device_type|upper }}
-            </span>
-          </td>
+          <td class="px-4 py-3 text-right font-medium">{{ row.pac_kw|floatformat:2 }} kW</td>
+          <td class="px-4 py-3 text-right">{{ row.kwh_today|floatformat:1 }} kWh</td>
+          <td class="px-4 py-3 text-right font-semibold text-emerald-700">{{ row.gtq_today|gtq }}</td>
+          <td class="px-4 py-3 text-right font-semibold text-blue-700">{{ row.gtq_total|gtq }}</td>
         </tr>
         {% endfor %}
       </tbody>

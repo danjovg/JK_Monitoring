@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load format_gtq %}
+{% block title %}{{ plant.alias|default:plant.name }} | JK Energy{% endblock %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+  <div>
+    <p class="text-xs uppercase font-semibold text-blue-700">{{ plant.client.name }} · NIS: {{ plant.nis|default:"Pendiente" }}</p>
+    <h1 class="text-2xl font-bold text-slate-900">{{ plant.alias|default:plant.name }}</h1>
+    <p class="text-sm text-slate-500">{{ plant.address|default:plant.city }} · {{ plant.installed_kwp }} kWp · Tarifa Q{{ plant.tariff_gtq }}/kWh</p>
+  </div>
+  <div class="flex gap-2">
+    <a href="/admin/monitoring/plant/{{ plant.id }}/change/" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 font-medium">Editar Planta</a>
+    <a href="{% url 'maintenances' %}" class="px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Registrar Mantenimiento</a>
+  </div>
+</div>
+
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+  <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-600">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Potencia Actual</p>
+    <p class="text-xl font-bold mt-1">{{ plant_pac_kw|floatformat:2 }} kW</p>
+  </div>
+  <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-600">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Generación Hoy</p>
+    <p class="text-xl font-bold mt-1">{{ plant_kwh_today|floatformat:2 }} kWh</p>
+  </div>
+  <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Ahorro Hoy</p>
+    <p class="text-xl font-bold text-emerald-700 mt-1">{{ plant_gtq_today|gtq }}</p>
+  </div>
+  <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-cyan-500">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Ahorro Acumulado</p>
+    <p class="text-xl font-bold text-blue-700 mt-1">{{ plant_gtq_total|gtq }}</p>
+  </div>
+  <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500">
+    <p class="text-xs uppercase text-slate-500 font-semibold">Rendimiento Hoy</p>
+    <p class="text-xl font-bold mt-1">{{ specific_yield|floatformat:2 }} <span class="text-xs font-normal text-slate-500">kWh/kWp</span></p>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white p-5 rounded-xl shadow-sm">
+    <h2 class="font-semibold text-slate-800 mb-3">Historial Diario (Últimos 30 días)</h2>
+    <canvas id="historyChart" height="140"></canvas>
+  </div>
+  <div class="bg-white p-5 rounded-xl shadow-sm">
+    <h2 class="font-semibold text-slate-800 mb-3">Comparativa de Inversores Hoy (kWh)</h2>
+    <canvas id="inverterChart" height="140"></canvas>
+  </div>
+</div>
+
+<div class="bg-white rounded-xl shadow-sm overflow-hidden">
+  <div class="px-5 py-4 border-b border-slate-200">
+    <h2 class="font-semibold text-slate-800">Inversores de la Planta</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
+        <tr>
+          <th class="px-4 py-3">Etiqueta / Serie</th>
+          <th class="px-4 py-3 text-right">Potencia</th>
+          <th class="px-4 py-3 text-right">Hoy (kWh)</th>
+          <th class="px-4 py-3 text-right">Ahorro Hoy</th>
+          <th class="px-4 py-3 text-right">Ahorro Total</th>
+          <th class="px-4 py-3 text-right">Temp.</th>
+          <th class="px-4 py-3">Diagnóstico</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in inverter_rows %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3">
+            <p class="font-medium text-slate-900">{{ row.device.label|default:"Sin etiqueta" }}</p>
+            <p class="font-mono text-xs text-slate-500">{{ row.device.device_sn }} · {{ row.device.datalog_sn }}</p>
+          </td>
+          <td class="px-4 py-3 text-right font-medium">{{ row.pac_kw|floatformat:2 }} kW</td>
+          <td class="px-4 py-3 text-right">{{ row.kwh_today|floatformat:1 }} kWh</td>
+          <td class="px-4 py-3 text-right font-semibold text-emerald-700">{{ row.gtq_today|gtq }}</td>
+          <td class="px-4 py-3 text-right font-semibold text-blue-700">{{ row.gtq_total|gtq }}</td>
+          <td class="px-4 py-3 text-right text-slate-600">{{ row.temp_c|floatformat:1 }} °C</td>
+          <td class="px-4 py-3">
+            {% if row.has_fault %}
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">Falla / Alerta</span>
+            {% elif row.low_prod %}
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">Baja Producción</span>
+            {% else %}
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Normal</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const dates = {{ chart_dates_json|safe }};
+  const kwhData = {{ chart_kwh_json|safe }};
+  const gtqData = {{ chart_gtq_json|safe }};
+  const invLabels = {{ inv_labels_json|safe }};
+  const invKwh = {{ inv_kwh_json|safe }};
+
+  new Chart(document.getElementById('historyChart'), {
+    type: 'bar',
+    data: {
+      labels: dates,
+      datasets: [{
+        label: 'Generación (kWh)',
+        data: kwhData,
+        backgroundColor: '#16a34a',
+        borderRadius: 6
+      }]
+    },
+    options: {
+      plugins: {
+        tooltip: {
+          callbacks: {
+            afterLabel: (ctx) => 'Ahorro: Q' + Number(gtqData[ctx.dataIndex]).toLocaleString('en-US', {minimumFractionDigits: 2})
+          }
+        }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('inverterChart'), {
+    type: 'bar',
+    data: {
+      labels: invLabels,
+      datasets: [{
+        label: 'kWh Hoy',
+        data: invKwh,
+        backgroundColor: '#2563eb',
+        borderRadius: 6
+      }]
+    }
+  });
+</script>
+{% endblock %}

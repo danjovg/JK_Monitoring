@@ -53,3 +53,12 @@ class DeviceAdmin(admin.ModelAdmin):
     list_editable = ("label", "plant")
     list_filter = ("device_type", "plant__client")
     search_fields = ("device_sn", "datalog_sn", "plant__name", "plant__alias", "plant__client__name")
+
+
+from .models import DailyReading
+
+@admin.register(DailyReading)
+class DailyReadingAdmin(admin.ModelAdmin):
+    list_display = ("device", "reading_date", "pac_watts", "eac_today", "eac_total", "status", "updated_at")
+    list_filter = ("reading_date", "status")
+    search_fields = ("device__device_sn", "device__plant__name", "device__plant__alias")

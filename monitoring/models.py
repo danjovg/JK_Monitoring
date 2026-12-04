@@ -168,3 +168,31 @@ class Device(models.Model):
 
     def __str__(self):
         return f"{self.device_sn} ({self.device_type})"
+
+
+class DailyReading(models.Model):
+    device = models.ForeignKey(
+        Device,
+        on_delete=models.CASCADE,
+        related_name="readings",
+        db_column="device_sn",
+        verbose_name="Equipo",
+    )
+    reading_date = models.DateField("Fecha", default=timezone.localdate)
+    pac_watts = models.DecimalField("Potencia Actual (W)", max_digits=12, decimal_places=2, default=0)
+    eac_today = models.DecimalField("Energía Hoy (kWh)", max_digits=12, decimal_places=2, default=0)
+    eac_total = models.DecimalField("Energía Total (kWh)", max_digits=14, decimal_places=2, default=0)
+    temp_c = models.DecimalField("Temperatura (°C)", max_digits=6, decimal_places=2, default=0)
+    fault_code = models.IntegerField("Código Falla", default=0)
+    warn_code = models.IntegerField("Código Alerta", default=0)
+    status = models.IntegerField("Estado API", default=0)
+    updated_at = models.DateTimeField("Actualizado", auto_now=True)
+
+    class Meta:
+        unique_together = ("device", "reading_date")
+        ordering = ["-reading_date", "device"]
+        verbose_name = "Lectura Diaria"
+        verbose_name_plural = "Lecturas Diarias"
+
+    def __str__(self):
+        return f"{self.device_id} | {self.reading_date} | {self.eac_today} kWh"

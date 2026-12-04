@@ -1,0 +1,113 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estado de Equipos | JK Energy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800">
+  <nav class="bg-white shadow-sm border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <img src="{% static 'img/logo_jk.png' %}" alt="JK Energy" class="h-10 object-contain" />
+        <span class="text-sm font-semibold text-slate-600 hidden sm:inline">Estado de Equipos</span>
+      </div>
+      <div class="flex items-center gap-3 text-sm">
+        {% if is_supervisor %}
+          <a href="{% url 'dashboard' %}" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">
+            Volver a Supervisor
+          </a>
+        {% endif %}
+        <span class="text-slate-500">{{ request.user.username }}</span>
+        <a href="{% url 'logout' %}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 font-medium">
+          Salir
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-600">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Encendidos</p>
+        <p class="text-2xl font-bold text-green-700 mt-1">{{ count_on }}</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Operaron Hoy</p>
+        <p class="text-2xl font-bold text-blue-700 mt-1">{{ count_worked }}</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-red-500">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Con Falla</p>
+        <p class="text-2xl font-bold text-red-600 mt-1">{{ count_fault }}</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-slate-400">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Sin Reporte</p>
+        <p class="text-2xl font-bold text-slate-600 mt-1">{{ count_off }}</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 class="font-semibold text-slate-800">Monitoreo Rápido de Equipos</h1>
+        <form method="GET" class="flex gap-2">
+          <input type="text" name="q" value="{{ query }}" placeholder="Buscar planta, etiqueta o serie..."
+                 class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-600" />
+          <button type="submit" class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Buscar</button>
+          {% if query %}
+          <a href="{% url 'operator_panel' %}" class="px-3 py-1.5 text-sm bg-slate-100 text-slate-600 rounded-lg">Limpiar</a>
+          {% endif %}
+        </form>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-slate-600 uppercase text-xs">
+            <tr>
+              <th class="px-5 py-3">Proyecto / Planta</th>
+              <th class="px-5 py-3">Etiqueta / Equipo</th>
+              <th class="px-5 py-3">Estado</th>
+              <th class="px-5 py-3 text-right">Última Lectura</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in rows %}
+            <tr class="hover:bg-slate-50">
+              <td class="px-5 py-3 font-medium text-slate-900">
+                {% if row.device.plant %}{{ row.device.plant.alias|default:row.device.plant.name }}{% else %}<span class="text-slate-400">Sin asignar</span>{% endif %}
+              </td>
+              <td class="px-5 py-3">
+                <p class="font-semibold text-slate-800">{{ row.device.label|default:"Sin etiqueta" }}</p>
+                <p class="font-mono text-xs text-slate-500">{{ row.device.device_sn }}</p>
+              </td>
+              <td class="px-5 py-3">
+                {% if row.state == 'on' %}
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                    <span class="w-2 h-2 rounded-full bg-green-600"></span> {{ row.state_label }}
+                  </span>
+                {% elif row.state == 'worked' %}
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span> {{ row.state_label }}
+                  </span>
+                {% elif row.state == 'fault' %}
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
+                    <span class="w-2 h-2 rounded-full bg-red-600"></span> {{ row.state_label }}
+                  </span>
+                {% else %}
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> {{ row.state_label }}
+                  </span>
+                {% endif %}
+              </td>
+              <td class="px-5 py-3 text-right text-xs text-slate-500">
+                {{ row.updated_at|date:"d/m/Y H:i"|default:"-" }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
