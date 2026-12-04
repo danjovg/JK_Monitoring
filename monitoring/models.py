@@ -1,4 +1,6 @@
+import re
 from datetime import timedelta
+from urllib.parse import quote
 from django.db import models
 from django.utils import timezone
 
@@ -7,6 +9,8 @@ class Client(models.Model):
     name = models.CharField("Nombre / Empresa", max_length=150)
     phone = models.CharField("Teléfono / WhatsApp", max_length=30, blank=True, default="")
     email = models.EmailField("Correo", blank=True, default="")
+    secondary_contact = models.CharField("Encargado de Sitio", max_length=120, blank=True, default="")
+    secondary_phone = models.CharField("Teléfono Encargado", max_length=30, blank=True, default="")
     notes = models.TextField("Notas", blank=True, default="")
     created_at = models.DateTimeField("Creado", auto_now_add=True)
 
@@ -25,6 +29,12 @@ class Plant(models.Model):
         ("ci", "C&I Plant (Comercial / Industrial)"),
         ("utility", "Escala / Utility"),
     ]
+    UTILITY_PROVIDERS = [
+        ("energuate", "Energuate"),
+        ("eegsa", "EEGSA"),
+        ("eem", "Empresa Eléctrica Municipal"),
+        ("otra", "Otra"),
+    ]
 
     client = models.ForeignKey(
         Client,
@@ -32,37 +42,30 @@ class Plant(models.Model):
         related_name="plants",
         verbose_name="Cliente",
     )
-    nis = models.CharField(
-        "NIS",
-        max_length=40,
-        blank=True,
-        default="",
-        help_text="Número de Identificación de Suministro",
-    )
+    code = models.CharField("ID Planta", max_length=20, blank=True, default="", help_text="Ej. JK-001")
+    quote_number = models.CharField("No. Cotización", max_length=40, blank=True, default="")
+    manager = models.CharField("Encargado Interno", max_length=100, blank=True, default="")
+    stage = models.CharField("Etapa del Proyecto", max_length=60, blank=True, default="Activo en Growatt")
+    bidirectional_status = models.CharField("Contador Bidireccional", max_length=60, blank=True, default="")
+    nis = models.CharField("NIS", max_length=40, blank=True, default="", help_text="Número de Identificación de Suministro")
+    utility_provider = models.CharField("Distribuidora", max_length=20, choices=UTILITY_PROVIDERS, default="energuate")
     name = models.CharField("Nombre de Planta", max_length=120, help_text="Ej. Siglo_21")
     alias = models.CharField("Alias / Proyecto", max_length=150, blank=True, default="", help_text="Ej. Hospital Siglo 21")
     plant_type = models.CharField("Tipo de Planta", max_length=20, choices=PLANT_TYPES, default="ci")
     installed_kwp = models.DecimalField("Potencia Paneles (kWp)", max_digits=10, decimal_places=2, default=0)
     installation_date = models.DateField("Fecha de Instalación", null=True, blank=True)
+    warranty_end_date = models.DateField("Fin de Garantía", null=True, blank=True)
 
     city = models.CharField("Ciudad / Municipio", max_length=100, blank=True, default="Chiquimula")
     address = models.CharField("Dirección", max_length=255, blank=True, default="")
     latitude = models.DecimalField("Latitud", max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField("Longitud", max_digits=9, decimal_places=6, null=True, blank=True)
 
-    tariff_gtq = models.DecimalField(
-        "Tarifa (Q / kWh)",
-        max_digits=8,
-        decimal_places=4,
-        default=1.3211,
-        help_text="Valor por kWh en Quetzales (GTQ) para calcular el ahorro",
-    )
+    tariff_gtq = models.DecimalField("Tarifa (Q / kWh)", max_digits=8, decimal_places=4, default=1.3211)
+    tariff_note = models.CharField("Tipo de Tarifa", max_length=80, blank=True, default="", help_text="Ej. Autoproductor, Demanda, Social")
+    investment_gtq = models.DecimalField("Inversión Total (Q)", max_digits=14, decimal_places=2, default=0, help_text="Opcional, para calcular ROI")
 
-    maintenance_interval_days = models.PositiveIntegerField(
-        "Frecuencia Mantenimiento (días)",
-        default=180,
-        help_text="Ej. 180 días = cada 6 meses, 120 = cada 4 meses",
-    )
+    maintenance_interval_days = models.PositiveIntegerField("Frecuencia Mantenimiento (días)", default=180)
     last_maintenance_date = models.DateField("Último Mantenimiento", null=True, blank=True)
     next_maintenance_date = models.DateField("Próximo Mantenimiento", null=True, blank=True)
 
@@ -94,6 +97,53 @@ class Plant(models.Model):
             return "proximo"
         return "al_dia"
 
+    @property
+    def whatsapp_url(self):
+        raw = self.client.phone or self.client.secondary_phone or ""
+        digits = re.sub(r"\D", "", raw)
+        if not digits:
+            return ""
+        if len(digits) == 8:
+            digits = f"502{digits}"
+        plant_label = self.alias or self.name
+        msg = (
+            f"Hola {self.client.name}, le saludamos de JK Energy. "
+            f"Le contactamos para dar seguimiento al mantenimiento preventivo de su sistema solar "
+            f"{plant_label}. ¿Qué día le queda mejor para agendar la visita?"
+        )
+        return f"https://wa.me/{digits}?text={quote(msg)}"
+
+    @property
+    def has_coords(self):
+        return self.latitude is not None and self.longitude is not None
+
+    @property
+    def google_maps_url(self):
+        if not self.has_coords:
+            return ""
+        return f"https://www.google.com/maps/search/?api=1&query={float(self.latitude):.6f},{float(self.longitude):.6f}"
+
+    @property
+    def waze_url(self):
+        if not self.has_coords:
+            return ""
+        return f"https://waze.com/ul?ll={float(self.latitude):.6f},{float(self.longitude):.6f}&navigate=yes"
+
+    @property
+    def share_location_whatsapp_url(self):
+        if not self.has_coords:
+            return ""
+        plant_label = self.alias or self.name
+        addr = self.address or self.city
+        msg = (
+            f"Ubicación de proyecto JK Energy:\n"
+            f"Planta: {plant_label}\n"
+            f"Cliente: {self.client.name}\n"
+            f"Dirección: {addr}\n"
+            f"Mapa: {self.google_maps_url}"
+        )
+        return f"https://wa.me/?text={quote(msg)}"
+
     def __str__(self):
         display_name = self.alias or self.name
         return f"{display_name} ({self.client.name})"
@@ -106,12 +156,7 @@ class MaintenanceLog(models.Model):
         ("inspection", "Inspección General"),
     ]
 
-    plant = models.ForeignKey(
-        Plant,
-        on_delete=models.CASCADE,
-        related_name="maintenances",
-        verbose_name="Planta",
-    )
+    plant = models.ForeignKey(Plant, on_delete=models.CASCADE, related_name="maintenances", verbose_name="Planta")
     service_date = models.DateField("Fecha del Servicio", default=timezone.localdate)
     service_type = models.CharField("Tipo de Servicio", max_length=20, choices=SERVICE_TYPES, default="preventive")
     technician = models.CharField("Técnico Responsable", max_length=100, blank=True, default="")
@@ -140,13 +185,8 @@ class Device(models.Model):
     device_sn = models.CharField("Serie Inversor", max_length=64, primary_key=True)
     datalog_sn = models.CharField("Datalogger", max_length=64)
     device_type = models.CharField("Tipo", max_length=32)
-    label = models.CharField(
-        "Etiqueta Física",
-        max_length=80,
-        blank=True,
-        default="",
-        help_text="Ej. Inversor 1 - Tablero Norte",
-    )
+    label = models.CharField("Etiqueta Física", max_length=80, blank=True, default="", help_text="Ej. Inversor 1 - Tablero Norte")
+    nominal_kw = models.DecimalField("Capacidad AC (kW)", max_digits=8, decimal_places=2, default=0)
     plant = models.ForeignKey(
         Plant,
         on_delete=models.SET_NULL,

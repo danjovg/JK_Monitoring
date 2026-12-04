@@ -1,0 +1,87 @@
+{% load static format_gtq %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Informe {{ plant.alias|default:plant.name }} | JK Energy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print { .no-print { display: none !important; } body { background: white !important; } }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 p-6">
+  <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-sm p-8 space-y-6">
+    <div class="flex items-center justify-between border-b pb-4">
+      <div class="flex items-center gap-4">
+        <img src="{% static 'img/logo_jk.png' %}" alt="JK Energy" class="h-16 object-contain" />
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">Informe de Rendimiento Solar</h1>
+          <p class="text-sm text-slate-500">Generado el {{ today|date:"d/m/Y" }}</p>
+        </div>
+      </div>
+      <button onclick="window.print()" class="no-print px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg">
+        Imprimir / Guardar PDF
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4 text-sm bg-slate-50 p-4 rounded-lg">
+      <div>
+        <p><span class="font-semibold">Cliente:</span> {{ plant.client.name }}</p>
+        <p><span class="font-semibold">Proyecto:</span> {{ plant.alias|default:plant.name }}</p>
+        <p><span class="font-semibold">Ubicación:</span> {{ plant.address|default:plant.city }}</p>
+      </div>
+      <div>
+        <p><span class="font-semibold">NIS:</span> {{ plant.nis|default:"-" }} ({{ plant.get_utility_provider_display }})</p>
+        <p><span class="font-semibold">Capacidad:</span> {{ plant.installed_kwp }} kWp</p>
+        <p><span class="font-semibold">Tarifa Aplicada:</span> Q{{ plant.tariff_gtq }}/kWh</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div class="p-4 border rounded-lg">
+        <p class="text-xs uppercase text-slate-500">Últimos 30 días</p>
+        <p class="text-lg font-bold">{{ month_kwh|floatformat:1 }} kWh</p>
+        <p class="text-sm font-semibold text-emerald-700">{{ month_gtq|gtq }}</p>
+      </div>
+      <div class="p-4 border rounded-lg">
+        <p class="text-xs uppercase text-slate-500">Ahorro Acumulado</p>
+        <p class="text-lg font-bold text-blue-700">{{ total_gtq_all|gtq }}</p>
+        <p class="text-xs text-slate-500">{{ total_kwh_all|floatformat:1 }} kWh totales</p>
+      </div>
+      <div class="p-4 border rounded-lg">
+        <p class="text-xs uppercase text-slate-500">CO2 Evitado</p>
+        <p class="text-lg font-bold text-green-700">{{ co2_kg|floatformat:0 }} kg</p>
+      </div>
+      <div class="p-4 border rounded-lg">
+        <p class="text-xs uppercase text-slate-500">Próximo Mantenimiento</p>
+        <p class="text-lg font-bold">{{ plant.next_maintenance_date|date:"d/m/Y"|default:"Pendiente" }}</p>
+        {% if roi_percent %}<p class="text-xs text-slate-500">ROI: {{ roi_percent|floatformat:1 }}%</p>{% endif %}
+      </div>
+    </div>
+
+    <div>
+      <h2 class="font-semibold text-slate-800 mb-2">Detalle Diario (Últimos 30 días)</h2>
+      <table class="w-full text-left text-xs border">
+        <thead class="bg-slate-100">
+          <tr>
+            <th class="p-2 border">Fecha</th>
+            <th class="p-2 border text-right">Energía (kWh)</th>
+            <th class="p-2 border text-right">Ahorro Estimado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in daily_agg %}
+          <tr>
+            <td class="p-2 border">{{ row.reading_date|date:"d/m/Y" }}</td>
+            <td class="p-2 border text-right">{{ row.total_kwh|floatformat:2 }} kWh</td>
+            <td class="p-2 border text-right font-medium">{{ row.total_kwh|default:0 }} × Q{{ plant.tariff_gtq }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="p-4 text-center text-slate-400">Sin lecturas en los últimos 30 días.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

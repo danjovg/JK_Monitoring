@@ -12,23 +12,19 @@
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
       <div class="flex items-center gap-3">
         <img src="{% static 'img/logo_jk.png' %}" alt="JK Energy" class="h-10 object-contain" />
-        <span class="text-sm font-semibold text-slate-600 hidden sm:inline">Estado de Equipos</span>
+        <span class="text-sm font-semibold text-slate-600 hidden sm:inline">Panel Operativo</span>
       </div>
       <div class="flex items-center gap-3 text-sm">
         {% if is_supervisor %}
-          <a href="{% url 'dashboard' %}" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">
-            Volver a Supervisor
-          </a>
+          <a href="{% url 'dashboard' %}" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">Volver a Supervisor</a>
         {% endif %}
         <span class="text-slate-500">{{ request.user.username }}</span>
-        <a href="{% url 'logout' %}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 font-medium">
-          Salir
-        </a>
+        <a href="{% url 'logout' %}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 font-medium">Salir</a>
       </div>
     </div>
   </nav>
 
-  <main class="max-w-5xl mx-auto px-4 py-6 space-y-5">
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-600">
         <p class="text-xs uppercase text-slate-500 font-semibold">Encendidos</p>
@@ -48,9 +44,37 @@
       </div>
     </div>
 
+    {% if maintenance_followup %}
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-amber-200">
+      <div class="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+        <h2 class="font-semibold text-amber-900">Seguimiento de Mantenimientos</h2>
+        <span class="text-xs font-semibold text-amber-800">{{ maintenance_followup|length }} pendiente(s)</span>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for p in maintenance_followup %}
+        <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+          <div>
+            <p class="font-semibold text-slate-900">{{ p.alias|default:p.name }} <span class="font-normal text-slate-500">({{ p.client.name }})</span></p>
+            <p class="text-xs text-slate-500">Próximo: {{ p.next_maintenance_date|date:"d/m/Y" }} · Tel: {{ p.client.phone|default:"Sin número" }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {% if p.has_coords %}
+              <a href="{{ p.google_maps_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold">Ver Mapa</a>
+              <a href="{{ p.share_location_whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Enviar Ubicación</a>
+            {% endif %}
+            {% if p.whatsapp_url %}
+              <a href="{{ p.whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-semibold">WhatsApp Cliente</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <div class="bg-white rounded-xl shadow-sm overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h1 class="font-semibold text-slate-800">Monitoreo Rápido de Equipos</h1>
+        <h1 class="font-semibold text-slate-800">Estado de Equipos</h1>
         <form method="GET" class="flex gap-2">
           <input type="text" name="q" value="{{ query }}" placeholder="Buscar planta, etiqueta o serie..."
                  class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-600" />
@@ -67,6 +91,7 @@
               <th class="px-5 py-3">Proyecto / Planta</th>
               <th class="px-5 py-3">Etiqueta / Equipo</th>
               <th class="px-5 py-3">Estado</th>
+              <th class="px-5 py-3">Ubicación</th>
               <th class="px-5 py-3 text-right">Última Lectura</th>
             </tr>
           </thead>
@@ -82,26 +107,26 @@
               </td>
               <td class="px-5 py-3">
                 {% if row.state == 'on' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                    <span class="w-2 h-2 rounded-full bg-green-600"></span> {{ row.state_label }}
-                  </span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800"><span class="w-2 h-2 rounded-full bg-green-600"></span> {{ row.state_label }}</span>
                 {% elif row.state == 'worked' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                    <span class="w-2 h-2 rounded-full bg-blue-600"></span> {{ row.state_label }}
-                  </span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800"><span class="w-2 h-2 rounded-full bg-blue-600"></span> {{ row.state_label }}</span>
                 {% elif row.state == 'fault' %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-                    <span class="w-2 h-2 rounded-full bg-red-600"></span> {{ row.state_label }}
-                  </span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800"><span class="w-2 h-2 rounded-full bg-red-600"></span> {{ row.state_label }}</span>
                 {% else %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> {{ row.state_label }}
-                  </span>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600"><span class="w-2 h-2 rounded-full bg-slate-400"></span> {{ row.state_label }}</span>
                 {% endif %}
               </td>
-              <td class="px-5 py-3 text-right text-xs text-slate-500">
-                {{ row.updated_at|date:"d/m/Y H:i"|default:"-" }}
+              <td class="px-5 py-3 text-xs">
+                {% if row.device.plant and row.device.plant.has_coords %}
+                  <div class="flex gap-1.5">
+                    <a href="{{ row.device.plant.google_maps_url }}" target="_blank" class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">Mapa</a>
+                    <a href="{{ row.device.plant.share_location_whatsapp_url }}" target="_blank" class="px-2 py-1 rounded bg-green-50 text-green-700 hover:bg-green-100 font-medium">Enviar Pin</a>
+                  </div>
+                {% else %}
+                  <span class="text-slate-400">-</span>
+                {% endif %}
               </td>
+              <td class="px-5 py-3 text-right text-xs text-slate-500">{{ row.updated_at|date:"d/m/Y H:i"|default:"-" }}</td>
             </tr>
             {% endfor %}
           </tbody>

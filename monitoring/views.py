@@ -1,9 +1,11 @@
+import csv
 import json
 from datetime import timedelta
 from decimal import Decimal
 from functools import wraps
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from .models import Client, DailyReading, Device, MaintenanceLog, Plant
@@ -42,28 +44,21 @@ def operator_panel(request):
     }
 
     rows = []
-    count_on = 0
-    count_worked = 0
-    count_fault = 0
-    count_off = 0
+    count_on = count_worked = count_fault = count_off = 0
 
     for d in devices:
         r = readings_map.get(d.device_sn)
         if r and (r.fault_code > 0 or r.warn_code > 0):
-            state = "fault"
-            state_label = "Con falla"
+            state, state_label = "fault", "Con falla"
             count_fault += 1
         elif r and r.pac_watts > 0:
-            state = "on"
-            state_label = "Encendido"
+            state, state_label = "on", "Encendido"
             count_on += 1
         elif r and r.eac_today > 0:
-            state = "worked"
-            state_label = "Operó hoy (En espera)"
+            state, state_label = "worked", "Operó hoy (En espera)"
             count_worked += 1
         else:
-            state = "off"
-            state_label = "Sin reporte"
+            state, state_label = "off", "Sin reporte"
             count_off += 1
 
         rows.append({
@@ -72,6 +67,12 @@ def operator_panel(request):
             "state_label": state_label,
             "updated_at": r.updated_at if r else None,
         })
+
+    # Plantas con mantenimiento vencido o próximo para que el Operador haga seguimiento por WhatsApp
+    plants_all = Plant.objects.select_related("client").order_by("next_maintenance_date")
+    maintenance_followup = [
+        p for p in plants_all if p.maintenance_status in ("vencido", "proximo")
+    ]
 
     return render(
         request,
@@ -84,6 +85,7 @@ def operator_panel(request):
             "count_worked": count_worked,
             "count_fault": count_fault,
             "count_off": count_off,
+            "maintenance_followup": maintenance_followup,
         },
     )
 
@@ -111,10 +113,7 @@ def dashboard(request):
     }
 
     rows = []
-    total_pac_kw = Decimal("0")
-    total_kwh_today = Decimal("0")
-    total_gtq_today = Decimal("0")
-    total_gtq_all = Decimal("0")
+    total_pac_kw = total_kwh_today = total_gtq_today = total_gtq_all = Decimal("0")
     fault_count = 0
 
     for d in devices:
@@ -147,17 +146,37 @@ def dashboard(request):
     plants = Plant.objects.select_related("client").all()
     alerts_due = [p for p in plants if p.maintenance_status in ("vencido", "proximo")]
 
-    context = {
-        "rows": rows,
-        "query": query,
-        "total_pac_kw": total_pac_kw,
-        "total_kwh_today": total_kwh_today,
-        "total_gtq_today": total_gtq_today,
-        "total_gtq_all": total_gtq_all,
-        "alerts_count": len(alerts_due),
-        "fault_count": fault_count,
-    }
-    return render(request, "dashboard.html", context)
+    return render(
+        request,
+        "dashboard.html",
+        {
+            "rows": rows,
+            "query": query,
+            "total_pac_kw": total_pac_kw,
+            "total_kwh_today": total_kwh_today,
+            "total_gtq_today": total_gtq_today,
+            "total_gtq_all": total_gtq_all,
+            "alerts_count": len(alerts_due),
+            "fault_count": fault_count,
+        },
+    )
+
+
+@supervisor_required
+def alerts_center(request):
+    today = timezone.localdate()
+    fault_readings = DailyReading.objects.filter(
+        reading_date=today
+    ).filter(Q(fault_code__gt=0) | Q(warn_code__gt=0)).select_related("device", "device__plant", "device__plant__client")
+
+    plants = Plant.objects.select_related("client").order_by("next_maintenance_date")
+    due_plants = [p for p in plants if p.maintenance_status in ("vencido", "proximo")]
+
+    return render(
+        request,
+        "alerts.html",
+        {"fault_readings": fault_readings, "due_plants": due_plants},
+    )
 
 
 @supervisor_required
@@ -176,9 +195,7 @@ def plant_detail(request, plant_id):
     avg_kwh_today = (sum(kwh_values) / len(kwh_values)) if kwh_values else Decimal("0")
 
     inverter_rows = []
-    plant_pac_kw = Decimal("0")
-    plant_kwh_today = Decimal("0")
-    plant_kwh_total = Decimal("0")
+    plant_pac_kw = plant_kwh_today = plant_kwh_total = Decimal("0")
 
     for d in devices:
         r = readings_today.get(d.device_sn)
@@ -226,30 +243,114 @@ def plant_detail(request, plant_id):
         if plant.installed_kwp and plant.installed_kwp > 0
         else Decimal("0")
     )
+    plant_gtq_total = plant_kwh_total * plant.tariff_gtq
+    roi_percent = (
+        (plant_gtq_total / plant.investment_gtq) * Decimal("100")
+        if plant.investment_gtq and plant.investment_gtq > 0
+        else None
+    )
 
-    context = {
-        "plant": plant,
-        "inverter_rows": inverter_rows,
-        "plant_pac_kw": plant_pac_kw,
-        "plant_kwh_today": plant_kwh_today,
-        "plant_gtq_today": plant_kwh_today * plant.tariff_gtq,
-        "plant_gtq_total": plant_kwh_total * plant.tariff_gtq,
-        "specific_yield": specific_yield,
-        "maintenances": plant.maintenances.all()[:10],
-        "chart_dates_json": json.dumps(chart_dates),
-        "chart_kwh_json": json.dumps(chart_kwh),
-        "chart_gtq_json": json.dumps(chart_gtq),
-        "inv_labels_json": json.dumps(inv_labels),
-        "inv_kwh_json": json.dumps(inv_kwh),
-    }
-    return render(request, "plant_detail.html", context)
+    return render(
+        request,
+        "plant_detail.html",
+        {
+            "plant": plant,
+            "inverter_rows": inverter_rows,
+            "plant_pac_kw": plant_pac_kw,
+            "plant_kwh_today": plant_kwh_today,
+            "plant_gtq_today": plant_kwh_today * plant.tariff_gtq,
+            "plant_gtq_total": plant_gtq_total,
+            "specific_yield": specific_yield,
+            "roi_percent": roi_percent,
+            "maintenances": plant.maintenances.all()[:10],
+            "chart_dates_json": json.dumps(chart_dates),
+            "chart_kwh_json": json.dumps(chart_kwh),
+            "chart_gtq_json": json.dumps(chart_gtq),
+            "inv_labels_json": json.dumps(inv_labels),
+            "inv_kwh_json": json.dumps(inv_kwh),
+        },
+    )
+
+
+@supervisor_required
+def plant_export_csv(request, plant_id):
+    plant = get_object_or_404(Plant, pk=plant_id)
+    device_sns = list(plant.devices.values_list("device_sn", flat=True))
+    daily_agg = (
+        DailyReading.objects.filter(device_id__in=device_sns)
+        .values("reading_date")
+        .annotate(total_kwh=Sum("eac_today"))
+        .order_by("-reading_date")
+    )
+
+    filename = f"historial_{plant.nis or plant.name}.csv"
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.write("\ufeff")  # BOM para que Excel abra acentos correctamente
+
+    writer = csv.writer(response)
+    writer.writerow(["Fecha", "NIS", "Planta", "Energia (kWh)", "Tarifa (Q/kWh)", "Ahorro (GTQ)"])
+    for row in daily_agg:
+        kwh = row["total_kwh"] or Decimal("0")
+        gtq = kwh * plant.tariff_gtq
+        writer.writerow([
+            row["reading_date"].strftime("%Y-%m-%d"),
+            plant.nis,
+            plant.alias or plant.name,
+            f"{kwh:.2f}",
+            f"{plant.tariff_gtq:.4f}",
+            f"{gtq:.2f}",
+        ])
+    return response
+
+
+@supervisor_required
+def plant_report_pdf(request, plant_id):
+    plant = get_object_or_404(Plant.objects.select_related("client"), pk=plant_id)
+    today = timezone.localdate()
+    device_sns = list(plant.devices.values_list("device_sn", flat=True))
+    since = today - timedelta(days=29)
+
+    readings_today = DailyReading.objects.filter(device_id__in=device_sns, reading_date=today)
+    total_kwh_all = sum((r.eac_total for r in readings_today), Decimal("0"))
+    total_gtq_all = total_kwh_all * plant.tariff_gtq
+    co2_kg = total_kwh_all * Decimal("0.997")
+
+    daily_agg = (
+        DailyReading.objects.filter(device_id__in=device_sns, reading_date__gte=since)
+        .values("reading_date")
+        .annotate(total_kwh=Sum("eac_today"))
+        .order_by("-reading_date")
+    )
+    month_kwh = sum((row["total_kwh"] or Decimal("0") for row in daily_agg), Decimal("0"))
+    month_gtq = month_kwh * plant.tariff_gtq
+    roi_percent = (
+        (total_gtq_all / plant.investment_gtq) * Decimal("100")
+        if plant.investment_gtq and plant.investment_gtq > 0
+        else None
+    )
+
+    return render(
+        request,
+        "plant_report.html",
+        {
+            "plant": plant,
+            "today": today,
+            "month_kwh": month_kwh,
+            "month_gtq": month_gtq,
+            "total_kwh_all": total_kwh_all,
+            "total_gtq_all": total_gtq_all,
+            "co2_kg": co2_kg,
+            "roi_percent": roi_percent,
+            "daily_agg": daily_agg,
+        },
+    )
 
 
 @supervisor_required
 def clients_list(request):
     clients = Client.objects.annotate(
         plant_count=Count("plants", distinct=True),
-        device_count=Count("plants__devices", distinct=True),
         total_kwp=Sum("plants__installed_kwp"),
     ).prefetch_related("plants")
     return render(request, "clients.html", {"clients": clients})

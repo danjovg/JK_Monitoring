@@ -12,6 +12,7 @@
     <div class="flex items-start justify-between">
       <div>
         <h2 class="text-lg font-bold text-slate-900">{{ c.name }}</h2>
+        {% if c.secondary_contact %}<p class="text-xs font-medium text-slate-700">Contacto: {{ c.secondary_contact }}{% if c.secondary_phone %} ({{ c.secondary_phone }}){% endif %}</p>{% endif %}
         <p class="text-sm text-slate-500">{{ c.phone|default:"Sin teléfono" }} {% if c.email %}· {{ c.email }}{% endif %}</p>
       </div>
       <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">
@@ -20,20 +21,26 @@
     </div>
     <div class="divide-y divide-slate-100 border-t border-slate-100 pt-2">
       {% for p in c.plants.all %}
-      <div class="py-2 flex items-center justify-between text-sm">
+      <div class="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
         <div>
           <a href="{% url 'plant_detail' p.id %}" class="font-medium text-blue-700 hover:underline">
             {{ p.alias|default:p.name }}
           </a>
-          <p class="text-xs text-slate-500">NIS: {{ p.nis|default:"-" }} · {{ p.city }} · {{ p.installed_kwp }} kWp · Q{{ p.tariff_gtq }}/kWh</p>
+          <p class="text-xs text-slate-500">NIS: {{ p.nis|default:"-" }} · {{ p.city }} · {{ p.installed_kwp }} kWp</p>
         </div>
-        <span class="text-xs px-2 py-0.5 rounded-full font-medium
-          {% if p.maintenance_status == 'vencido' %}bg-red-100 text-red-700
-          {% elif p.maintenance_status == 'proximo' %}bg-amber-100 text-amber-700
-          {% elif p.maintenance_status == 'al_dia' %}bg-green-100 text-green-700
-          {% else %}bg-slate-100 text-slate-500{% endif %}">
-          {% if p.next_maintenance_date %}Próx: {{ p.next_maintenance_date|date:"d/m/Y" }}{% else %}Sin fecha{% endif %}
-        </span>
+        <div class="flex items-center gap-1.5">
+          {% if p.has_coords %}
+            <a href="{{ p.google_maps_url }}" target="_blank" class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium">Mapa</a>
+            <a href="{{ p.share_location_whatsapp_url }}" target="_blank" class="px-2 py-0.5 rounded bg-green-50 text-green-700 hover:bg-green-100 text-xs font-medium">Enviar Pin</a>
+          {% endif %}
+          <span class="text-xs px-2 py-0.5 rounded-full font-medium
+            {% if p.maintenance_status == 'vencido' %}bg-red-100 text-red-700
+            {% elif p.maintenance_status == 'proximo' %}bg-amber-100 text-amber-700
+            {% elif p.maintenance_status == 'al_dia' %}bg-green-100 text-green-700
+            {% else %}bg-slate-100 text-slate-500{% endif %}">
+            {% if p.next_maintenance_date %}{{ p.next_maintenance_date|date:"d/m/Y" }}{% else %}Sin fecha{% endif %}
+          </span>
+        </div>
       </div>
       {% empty %}
       <p class="py-2 text-xs text-slate-400">Sin plantas asignadas todavía.</p>

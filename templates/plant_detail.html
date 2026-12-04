@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load format_gtq %}
+{% load format_gtq l10n %}
 {% block title %}{{ plant.alias|default:plant.name }} | JK Energy{% endblock %}
 {% block content %}
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -8,7 +8,9 @@
     <h1 class="text-2xl font-bold text-slate-900">{{ plant.alias|default:plant.name }}</h1>
     <p class="text-sm text-slate-500">{{ plant.address|default:plant.city }} · {{ plant.installed_kwp }} kWp · Tarifa Q{{ plant.tariff_gtq }}/kWh</p>
   </div>
-  <div class="flex gap-2">
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'plant_export_csv' plant.id %}" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 font-medium">Exportar CSV</a>
+    <a href="{% url 'plant_report_pdf' plant.id %}" target="_blank" class="px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">Informe PDF</a>
     <a href="/admin/monitoring/plant/{{ plant.id }}/change/" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 font-medium">Editar Planta</a>
     <a href="{% url 'maintenances' %}" class="px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium">Registrar Mantenimiento</a>
   </div>
@@ -36,6 +38,25 @@
     <p class="text-xl font-bold mt-1">{{ specific_yield|floatformat:2 }} <span class="text-xs font-normal text-slate-500">kWh/kWp</span></p>
   </div>
 </div>
+
+{% if plant.has_coords %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<div class="bg-white p-5 rounded-xl shadow-sm space-y-3">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div>
+      <h2 class="font-semibold text-slate-800">Ubicación para Mantenimiento</h2>
+      <p class="text-xs text-slate-500">{{ plant.address|default:plant.city }} ({{ plant.latitude|unlocalize }}, {{ plant.longitude|unlocalize }})</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-semibold">
+      <a href="{{ plant.google_maps_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100">Abrir Google Maps</a>
+      <a href="{{ plant.waze_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 hover:bg-cyan-100">Ir con Waze</a>
+      <a href="{{ plant.share_location_whatsapp_url }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700">Enviar Ubicación (WhatsApp)</a>
+      <button type="button" onclick="navigator.clipboard.writeText('{{ plant.google_maps_url }}').then(() => alert('Enlace de ubicación copiado'))" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Copiar Enlace</button>
+    </div>
+  </div>
+  <div id="plantMap" class="w-full h-72 rounded-lg border border-slate-200 z-0"></div>
+</div>
+{% endif %}
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   <div class="bg-white p-5 rounded-xl shadow-sm">
@@ -92,6 +113,22 @@
     </table>
   </div>
 </div>
+
+{% if plant.has_coords %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const lat = {{ plant.latitude|unlocalize }};
+  const lon = {{ plant.longitude|unlocalize }};
+  const map = L.map('plantMap').setView([lat, lon], 16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+  L.marker([lat, lon]).addTo(map)
+    .bindPopup("<strong>{{ plant.alias|default:plant.name|escapejs }}</strong><br>{{ plant.address|default:plant.city|escapejs }}")
+    .openPopup();
+</script>
+{% endif %}
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>

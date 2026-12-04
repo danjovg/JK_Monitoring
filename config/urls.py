@@ -9,7 +9,10 @@ urlpatterns = [
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.dashboard, name="dashboard"),
     path("operador/", views.operator_panel, name="operator_panel"),
+    path("alertas/", views.alerts_center, name="alerts"),
     path("planta/<int:plant_id>/", views.plant_detail, name="plant_detail"),
+    path("planta/<int:plant_id>/csv/", views.plant_export_csv, name="plant_export_csv"),
+    path("planta/<int:plant_id>/reporte/", views.plant_report_pdf, name="plant_report_pdf"),
     path("clientes/", views.clients_list, name="clients"),
     path("mantenimientos/", views.maintenance_list, name="maintenances"),
 ]

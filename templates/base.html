@@ -16,13 +16,14 @@
         </a>
         <div class="flex items-center gap-2 text-sm font-medium">
           <a href="{% url 'dashboard' %}" class="px-3 py-1.5 rounded-lg hover:bg-slate-100">Equipos</a>
-          <a href="{% url 'clients' %}" class="px-3 py-1.5 rounded-lg hover:bg-slate-100">Clientes y Proyectos</a>
+          <a href="{% url 'clients' %}" class="px-3 py-1.5 rounded-lg hover:bg-slate-100">Clientes</a>
+          <a href="{% url 'alerts' %}" class="px-3 py-1.5 rounded-lg hover:bg-slate-100">Alertas</a>
           <a href="{% url 'maintenances' %}" class="px-3 py-1.5 rounded-lg hover:bg-slate-100">Mantenimientos</a>
         </div>
       </div>
       <div class="flex items-center gap-3 text-sm">
+        <a href="{% url 'operator_panel' %}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">Vista Operador</a>
         <a href="/admin/" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium">Admin</a>
-        <span class="text-slate-500 hidden sm:inline">{{ request.user.username }}</span>
         <a href="{% url 'logout' %}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 font-medium">Salir</a>
       </div>
     </div>
